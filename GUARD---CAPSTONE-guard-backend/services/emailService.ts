@@ -1,0 +1,107 @@
+/**
+ * Email Service for OTP Delivery
+ * Uses Gmail SMTP with Nodemailer
+ */
+
+import nodemailer from 'nodemailer';
+
+// Gmail SMTP Configuration
+const transporter = nodemailer.createTransport({
+  service: 'gmail',
+  auth: {
+    user: process.env.GMAIL_USER || 'cabalitrae6@gmail.com',
+    pass: process.env.GMAIL_APP_PASSWORD,
+  },
+});
+
+/**
+ * Send OTP email to user
+ */
+export async function sendOTPEmail(email: string, otpCode: string, userName?: string): Promise<boolean> {
+  try {
+    console.log(`📧 Sending OTP to: ${email}`);
+    console.log(`📤 OTP Code being sent: "${otpCode}" (type: ${typeof otpCode}, length: ${otpCode.length})`);
+
+    const mailOptions = {
+      from: `"AttendBox" <${process.env.GMAIL_USER || 'cabalitrae6@gmail.com'}>`,
+      to: email,
+      subject: 'Your AttendBox Login OTP Code',
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+            .header { background: linear-gradient(135deg, #1565c0 0%, #0d47a1 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+            .content { background: #f5f5f5; padding: 30px; border-radius: 0 0 10px 10px; }
+            .otp-box { background: white; border: 2px dashed #1565c0; border-radius: 10px; padding: 20px; text-align: center; margin: 20px 0; }
+            .otp-code { font-size: 32px; font-weight: bold; color: #1565c0; letter-spacing: 5px; font-family: 'Courier New', monospace; }
+            .warning { background: #fff3e0; border-left: 4px solid #ff9800; padding: 15px; margin: 20px 0; border-radius: 5px; }
+            .footer { text-align: center; color: #666; font-size: 12px; margin-top: 20px; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="header">
+              <h1 style="margin: 0;">🔐 AttendBox</h1>
+              <p style="margin: 10px 0 0 0;">Secure Login Verification</p>
+            </div>
+            <div class="content">
+              ${userName ? `<p>Hello <strong>${userName}</strong>,</p>` : '<p>Hello,</p>'}
+              <p>You are attempting to log in to your AttendBox account. Please use the following One-Time Password (OTP) to complete your login:</p>
+              
+              <div class="otp-box">
+                <p style="margin: 0 0 10px 0; font-size: 14px; color: #666;">Your OTP Code</p>
+                <div class="otp-code">${otpCode}</div>
+                <p style="margin: 10px 0 0 0; font-size: 12px; color: #999;">Valid for 5 minutes</p>
+              </div>
+
+              <div class="warning">
+                <strong>⚠️ Security Notice:</strong>
+                <ul style="margin: 10px 0 0 0; padding-left: 20px;">
+                  <li>This code will expire in <strong>5 minutes</strong></li>
+                  <li>Never share this code with anyone</li>
+                  <li>AttendBox staff will never ask for your OTP</li>
+                  <li>If you didn't request this code, please ignore this email</li>
+                </ul>
+              </div>
+
+              <p>If you have any questions or concerns, please contact your system administrator.</p>
+              
+              <div class="footer">
+                <p>This is an automated message from AttendBox Security System</p>
+                <p>&copy; ${new Date().getFullYear()} AttendBox. All rights reserved.</p>
+              </div>
+            </div>
+          </div>
+        </body>
+        </html>
+      `,
+    };
+
+    await transporter.sendMail(mailOptions);
+    console.log(`✅ OTP email sent successfully to ${email}`);
+    return true;
+  } catch (error: any) {
+    console.error('❌ Error sending OTP email:', error);
+    return false;
+  }
+}
+
+/**
+ * Verify email configuration
+ */
+export async function verifyEmailConfig(): Promise<boolean> {
+  try {
+    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
+      console.error('❌ Gmail credentials not configured');
+      return false;
+    }
+    console.log('✅ Gmail SMTP is configured');
+    return true;
+  } catch (error: any) {
+    console.error('❌ Email configuration error:', error);
+    return false;
+  }
+}

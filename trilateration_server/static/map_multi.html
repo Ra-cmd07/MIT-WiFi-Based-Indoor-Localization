@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Student BLE Tracking</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+        }
+        
+        #map {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        
+        .info-box {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            z-index: 1000;
+            min-width: 280px;
+            max-width: 400px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        
+        .info-box.minimized {
+            min-width: auto;
+            padding: 10px;
+        }
+        
+        .info-box-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .minimize-button {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 18px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: background 0.2s;
+            color: #666;
+        }
+        
+        .minimize-button:hover {
+            background: #f0f0f0;
+        }
+        
+        .info-box h3 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .status {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+        
+        .status.connected {
+            background: #4caf50;
+            animation: pulse 2s infinite;
+        }
+        
+        .status.disconnected {
+            background: #f44336;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .student-section {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-left: 4px solid;
+            background: #f9f9f9;
+            border-radius: 4px;
+        }
+        
+        .proximity-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 700;
+            margin-left: 8px;
+        }
+        
+        .proximity-close {
+            background: #4caf50;
+            color: white;
+        }
+        
+        .proximity-within-range {
+            background: #ff9800;
+            color: white;
+        }
+        
+        .proximity-out-of-range {
+            background: #f44336;
+            color: white;
+        }
+        
+        .student-header {
+            font-weight: 700;
+            font-size: 13px;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .student-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 3px;
+            font-size: 11px;
+        }
+        
+        .info-label {
+            color: #666;
+        }
+        
+        .info-value {
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .distance-label {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #333;
+            border: 1px solid #ccc;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            white-space: nowrap;
+        }
+        
+        .anchor-label {
+            background: rgba(255, 255, 255, 0.95) !important;
+            padding: 5px 12px !important;
+            border-radius: 4px !important;
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            color: #333 !important;
+            border: 2px solid !important;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3) !important;
+            white-space: nowrap !important;
+        }
+        
+        .leaflet-control-scale {
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .legend {
+            position: absolute;
+            bottom: 40px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            z-index: 1000;
+        }
+        
+        .legend-title {
+            font-weight: 700;
+            font-size: 12px;
+            margin-bottom: 8px;
+            color: #333;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+            font-size: 11px;
+        }
+        
+        .student-pin-marker {
+            background: none !important;
+            border: none !important;
+        }
+        
+        /* Custom Layer Switcher - Collapsible */
+        .layer-switcher {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            z-index: 1000;
+        }
+        
+        .layer-switcher-button {
+            background: rgba(255, 255, 255, 0.95);
+            border: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: background 0.2s;
+        }
+        
+        .layer-switcher-button:hover {
+            background: rgba(255, 255, 255, 1);
+            box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+        }
+        
+        .layer-switcher-menu {
+            position: absolute;
+            bottom: 50px;
+            right: 0;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            min-width: 200px;
+            display: none;
+        }
+        
+        .layer-switcher-menu.open {
+            display: block;
+        }
+        
+        .layer-switcher-title {
+            font-weight: 700;
+            font-size: 13px;
+            margin-bottom: 10px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .layer-option {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px;
+            margin-bottom: 4px;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background 0.2s;
+            font-size: 12px;
+        }
+        
+        .layer-option:hover {
+            background: #f0f0f0;
+        }
+        
+        .layer-option.active {
+            background: #e3f2fd;
+            font-weight: 600;
+        }
+        
+        .layer-radio {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid #666;
+            display: inline-block;
+            position: relative;
+        }
+        
+        .layer-option.active .layer-radio {
+            border-color: #2196f3;
+        }
+        
+        .layer-option.active .layer-radio::after {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #2196f3;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    
+    <div class="info-box" id="info-box">
+        <div class="info-box-header">
+            <h3 style="margin: 0; display: flex; align-items: center; gap: 8px;">
+                <span class="status disconnected" id="status-indicator"></span>
+                <span id="status-text">Connecting...</span>
+            </h3>
+            <button class="minimize-button" id="minimize-info" title="Minimize">−</button>
+        </div>
+        <div id="info-content"></div>
+    </div>
+    
+    <div class="layer-switcher">
+        <button class="layer-switcher-button" id="layer-switcher-toggle">
+            🗺️ Map Style
+        </button>
+        <div class="layer-switcher-menu" id="layer-switcher-menu">
+            <div class="layer-option active" data-layer="streets" id="layer-streets">
+                <span class="layer-radio"></span>
+                <span>Streets (OSM)</span>
+            </div>
+            <div class="layer-option" data-layer="satellite" id="layer-satellite">
+                <span class="layer-radio"></span>
+                <span>Satellite</span>
+            </div>
+            <div class="layer-option" data-layer="satellite-labels" id="layer-satellite-labels">
+                <span class="layer-radio"></span>
+                <span>Satellite + Labels</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="legend">
+        <div class="legend-title">Students</div>
+        <div id="legend-content"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Read URL parameter for filtering
+        const urlParams = new URLSearchParams(window.location.search);
+        const filterStudent = urlParams.get('filter');  // e.g., "Kurtt" or null for all students
+        
+        console.log('[MAP] Filter parameter:', filterStudent);
+        
+        // Initialize map with scale
+        const map = L.map('map', {
+            zoomControl: true,
+            attributionControl: true
+        }).setView([8.476739, 124.656789], 15); // Zoomed out to show both school and Lapasan Library
+        
+        // Define map layers
+        const streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 22,
+            maxNativeZoom: 19
+        });
+        
+        const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '© Esri, Maxar, Earthstar Geographics',
+            maxZoom: 19
+        });
+        
+        const satLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19
+        });
+        
+        // Add default layer (Streets)
+        streets.addTo(map);
+        
+        // Add layer switcher control (top-right corner) - HIDDEN, we'll use custom one
+        L.control.layers({
+            "Streets (OSM)": streets,
+            "Satellite": satellite,
+            "Satellite + Labels": L.layerGroup([satellite, satLabels])
+        }, {}, { position: "topright" }).addTo(map);
+        
+        // Custom layer switcher functionality
+        let currentLayer = 'streets';
+        const layerMap = {
+            'streets': streets,
+            'satellite': satellite,
+            'satellite-labels': L.layerGroup([satellite, satLabels])
+        };
+        
+        // Info box minimize/maximize
+        const infoBox = document.getElementById('info-box');
+        const infoContent = document.getElementById('info-content');
+        const minimizeButton = document.getElementById('minimize-info');
+        let infoBoxMinimized = false;
+        
+        minimizeButton.addEventListener('click', function() {
+            infoBoxMinimized = !infoBoxMinimized;
+            if (infoBoxMinimized) {
+                infoContent.style.display = 'none';
+                infoBox.classList.add('minimized');
+                minimizeButton.textContent = '+';
+                minimizeButton.title = 'Maximize';
+            } else {
+                infoContent.style.display = 'block';
+                infoBox.classList.remove('minimized');
+                minimizeButton.textContent = '−';
+                minimizeButton.title = 'Minimize';
+            }
+        });
+        
+        // Toggle menu open/close
+        const toggleButton = document.getElementById('layer-switcher-toggle');
+        const menu = document.getElementById('layer-switcher-menu');
+        
+        toggleButton.addEventListener('click', function(e) {
+            e.stopPropagation();
+            menu.classList.toggle('open');
+        });
+        
+        // Close menu when clicking outside
+        document.addEventListener('click', function(e) {
+            if (!menu.contains(e.target) && e.target !== toggleButton) {
+                menu.classList.remove('open');
+            }
+        });
+        
+        // ========================================
+        // RIGHT-CLICK COORDINATE DISPLAY
+        // ========================================
+        let coordPopup = null;
+        
+        map.on('contextmenu', function(e) {
+            const lat = e.latlng.lat.toFixed(8);
+            const lng = e.latlng.lng.toFixed(8);
+            
+            // Close previous popup if exists
+            if (coordPopup) {
+                map.closePopup(coordPopup);
+            }
+            
+            // Create popup with coordinates
+            coordPopup = L.popup()
+                .setLatLng(e.latlng)
+                .setContent(`
+                    <div style="font-family: monospace; font-size: 12px;">
+                        <strong>📍 Coordinates:</strong><br>
+                        <span style="color: #2563eb;">${lat}, ${lng}</span><br>
+                        <button onclick="navigator.clipboard.writeText('${lat}, ${lng}'); alert('Copied to clipboard!');" 
+                                style="margin-top: 8px; padding: 4px 8px; background: #2563eb; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 11px;">
+                            📋 Copy
+                        </button>
+                    </div>
+                `)
+                .openOn(map);
+        });
+        
+        // Add click handlers to layer options
+        document.querySelectorAll('.layer-option').forEach(option => {
+            option.addEventListener('click', function() {
+                const layerType = this.dataset.layer;
+                
+                // Update active state
+                document.querySelectorAll('.layer-option').forEach(opt => opt.classList.remove('active'));
+                this.classList.add('active');
+                
+                // Remove current layer
+                if (layerMap[currentLayer]) {
+                    map.removeLayer(layerMap[currentLayer]);
+                }
+                
+                // Add new layer
+                if (layerMap[layerType]) {
+                    layerMap[layerType].addTo(map);
+                    currentLayer = layerType;
+                }
+                
+                // Close menu after selection
+                menu.classList.remove('open');
+                
+                console.log('[Map] Switched to layer:', layerType);
+            });
+        });
+        
+        // Add scale control
+        L.control.scale({
+            metric: true,
+            imperial: false,
+            maxWidth: 200,
+            position: 'bottomleft'
+        }).addTo(map);
+        
+        // Map markers - MULTIPLE STUDENTS
+        let studentMarkers = {};  // {target_id: marker}
+        let accuracyCircles = {};  // {target_id: circle}
+        let distanceLines = {};  // {target_id: [lines]}
+        let anchorMarkers = {};
+        let anchorDartboards = {};  // {anchor_id: [circles]} for dartboard effect
+        
+        // Anchor definitions with names and colors
+        const ANCHOR_CONFIGS = {
+            1: { name: 'Classroom', color: '#4caf50' },  // Green
+            2: { name: 'Cafeteria', color: '#4caf50' },  // Green
+            3: { name: 'Building A', color: '#4caf50' }     // Green (formerly Library)
+        };
+        
+        // Anchor positions (from trilateration_server_MULTI.py)
+        const ANCHOR_POSITIONS = {
+            1: { lat: 8.47325810442503, lng: 124.64987213026977 },   // Classroom
+            2: { lat: 8.473279327880148, lng: 124.65011352907634 },  // Cafeteria
+            3: { lat: 8.480252540411938, lng: 124.66346086443748 },  // Library
+        };
+        
+        // Track active anchors (anchor_id -> last_seen_timestamp)
+        const activeAnchors = {};
+        const ANCHOR_TIMEOUT_MS = 30000; // 30 seconds - hide marker if no data
+        
+        // Function to create anchor marker dynamically
+        function createAnchorMarker(anchorId) {
+            // Skip if marker already exists
+            if (anchorMarkers[anchorId]) {
+                console.log(`[Map] ℹ️ Anchor ${anchorId} marker already exists, skipping creation`);
+                return;
+            }
+            
+            const anchorConfig = ANCHOR_CONFIGS[anchorId];
+            const anchorPos = ANCHOR_POSITIONS[anchorId];
+            
+            if (!anchorConfig || !anchorPos) {
+                console.warn(`⚠️ No config/position for anchor ${anchorId}`);
+                return;
+            }
+            
+            const anchorLat = anchorPos.lat;
+            const anchorLng = anchorPos.lng;
+            
+            console.log(`[Map] 🟢 Creating ${anchorConfig.name} marker (Anchor ${anchorId} is ONLINE)`);
+            
+            // Shared click handler
+            const handleAnchorClick = function() {
+                console.log('🏢 Building marker clicked:', anchorConfig.name);
+                if (window.parent && window.parent !== window) {
+                    const buildingName = (parseInt(anchorId) === 3) ? 'Building A' : 'Building A';
+                    
+                    window.parent.postMessage({
+                        type: 'building-marker-clicked',
+                        buildingName: buildingName,
+                        anchorId: parseInt(anchorId),
+                        lat: anchorLat,
+                        lng: anchorLng
+                    }, '*');
+                }
+            };
+            
+            // Create dartboard circles
+            anchorDartboards[anchorId] = [];
+            
+            // Outer circle - 5m
+            const outerCircle = L.circle([anchorLat, anchorLng], {
+                radius: 5,
+                fillColor: anchorConfig.color,
+                color: anchorConfig.color,
+                fillOpacity: 0.05,
+                weight: 2,
+                opacity: 0.3,
+                interactive: true
+            }).addTo(map);
+            outerCircle.on('click', handleAnchorClick);
+            outerCircle.bindPopup(`<b>${anchorConfig.name}</b><br>Anchor ${anchorId} (ONLINE)`);
+            anchorDartboards[anchorId].push(outerCircle);
+            
+            // Middle circle - 3m
+            const middleCircle = L.circle([anchorLat, anchorLng], {
+                radius: 3,
+                fillColor: anchorConfig.color,
+                color: anchorConfig.color,
+                fillOpacity: 0.1,
+                weight: 2,
+                opacity: 0.5,
+                interactive: true
+            }).addTo(map);
+            middleCircle.on('click', handleAnchorClick);
+            middleCircle.bindPopup(`<b>${anchorConfig.name}</b><br>Anchor ${anchorId} (ONLINE)`);
+            anchorDartboards[anchorId].push(middleCircle);
+            
+            // Inner circle - 1m
+            const innerCircle = L.circle([anchorLat, anchorLng], {
+                radius: 1,
+                fillColor: anchorConfig.color,
+                color: anchorConfig.color,
+                fillOpacity: 0.2,
+                weight: 2,
+                opacity: 0.7,
+                interactive: true
+            }).addTo(map);
+            innerCircle.on('click', handleAnchorClick);
+            innerCircle.bindPopup(`<b>${anchorConfig.name}</b><br>Anchor ${anchorId} (ONLINE)`);
+            anchorDartboards[anchorId].push(innerCircle);
+            
+            // Center marker
+            anchorMarkers[anchorId] = L.circleMarker([anchorLat, anchorLng], {
+                radius: 8,
+                fillColor: anchorConfig.color,
+                color: '#fff',
+                weight: 3,
+                opacity: 1,
+                fillOpacity: 1,
+                interactive: true
+            }).addTo(map);
+            
+            anchorMarkers[anchorId].bindTooltip(anchorConfig.name, {
+                permanent: true,
+                direction: 'top',
+                className: 'anchor-label',
+                offset: [0, -12]
+            });
+            
+            anchorMarkers[anchorId].bindPopup(`<b>${anchorConfig.name}</b><br>Anchor ${anchorId} (ONLINE)`);
+            anchorMarkers[anchorId].on('click', handleAnchorClick);
+        }
+        
+        // Function to remove anchor marker
+        function removeAnchorMarker(anchorId) {
+            const anchorConfig = ANCHOR_CONFIGS[anchorId];
+            console.log(`[Map] 🔴 Removing ${anchorConfig?.name || 'Anchor ' + anchorId} marker (ESP32 offline)`);
+            
+            // Remove dartboard circles
+            if (anchorDartboards[anchorId]) {
+                anchorDartboards[anchorId].forEach(circle => map.removeLayer(circle));
+                delete anchorDartboards[anchorId];
+            }
+            
+            // Remove center marker
+            if (anchorMarkers[anchorId]) {
+                map.removeLayer(anchorMarkers[anchorId]);
+                delete anchorMarkers[anchorId];
+            }
+        }
+        
+        // Periodically check for stale anchors and remove their markers
+        setInterval(() => {
+            const now = Date.now();
+            Object.keys(activeAnchors).forEach(anchorId => {
+                const lastSeen = activeAnchors[anchorId];
+                const timeSinceLastSeen = now - lastSeen;
+                
+                if (timeSinceLastSeen > ANCHOR_TIMEOUT_MS) {
+                    console.log(`⏰ Anchor ${anchorId} timeout (${(timeSinceLastSeen/1000).toFixed(0)}s) - removing marker`);
+                    removeAnchorMarker(parseInt(anchorId));
+                    delete activeAnchors[anchorId];
+                }
+            });
+        }, 5000); // Check every 5 seconds
+        
+        console.log('[Map] ⏳ Waiting for anchor data from ESP32 devices...');
+        
+        // Helper function: Check if student should be displayed
+        function shouldDisplayStudent(studentName) {
+            if (!filterStudent) {
+                return true;  // No filter = show all students
+            }
+            return studentName === filterStudent;  // Only show matching student
+        }
+        
+        // WebSocket connection - Auto-detect protocol (ws:// for http://, wss:// for https://)
+        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws`);
+        
+        ws.onopen = () => {
+            console.log('[WS] Connected to multi-beacon server');
+            updateStatus(true);
+        };
+        
+        ws.onclose = () => {
+            console.log('[WS] Disconnected from multi-beacon server');
+            updateStatus(false);
+        };
+        
+        ws.onerror = (error) => {
+            console.error('[WS] Error:', error);
+            updateStatus(false);
+        };
+        
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            
+            if (data.type === 'positions') {
+                console.log('[WS] Received positions:', data.students);
+                console.log('[WS] 🔍 DEBUG: Full data object:', JSON.stringify(data, null, 2));
+                
+                // Validate that students is an array
+                if (!Array.isArray(data.students)) {
+                    console.error('[WS] Invalid data: students is not an array', data);
+                    return;
+                }
+                
+                // FILTER students based on URL parameter
+                let filteredStudents = data.students;
+                if (filterStudent) {
+                    filteredStudents = data.students.filter(s => s.target_name === filterStudent);
+                    console.log(`[WS] Filtered to ${filteredStudents.length} student(s) matching "${filterStudent}"`);
+                }
+                
+                // Update ONLY filtered students
+                filteredStudents.forEach(studentPosition => {
+                    // Validate each student position has required fields
+                    if (!studentPosition.target_id || !studentPosition.lat || !studentPosition.lng) {
+                        console.warn('[WS] Incomplete student data:', studentPosition);
+                        return;
+                    }
+                    
+                    // DEBUG: Log anchor data for each student
+                    if (studentPosition.anchors && Array.isArray(studentPosition.anchors)) {
+                        console.log(`[WS] 📡 Student ${studentPosition.target_name} has ${studentPosition.anchors.length} anchors:`);
+                        studentPosition.anchors.forEach(anc => {
+                            console.log(`  - Anchor ${anc.id}: lat=${anc.lat}, lng=${anc.lng}, distance=${anc.distance}m, rssi=${anc.rssi}dBm`);
+                        });
+                    } else {
+                        console.warn(`[WS] ⚠️ Student ${studentPosition.target_name} has NO anchors array!`);
+                    }
+                    
+                    updateStudentPosition(studentPosition);
+                });
+                updateInfoBox(filteredStudents);
+                updateLegend(filteredStudents);
+                
+                // REMOVE markers for students not in the filtered list
+                if (filterStudent) {
+                    const filteredIds = new Set(filteredStudents.map(s => s.target_id));
+                    
+                    // Remove student markers not in filtered list
+                    Object.keys(studentMarkers).forEach(targetId => {
+                        if (!filteredIds.has(parseInt(targetId))) {
+                            if (studentMarkers[targetId]) {
+                                map.removeLayer(studentMarkers[targetId]);
+                                delete studentMarkers[targetId];
+                            }
+                            if (accuracyCircles[targetId]) {
+                                map.removeLayer(accuracyCircles[targetId]);
+                                delete accuracyCircles[targetId];
+                            }
+                            if (distanceLines[targetId]) {
+                                distanceLines[targetId].forEach(item => map.removeLayer(item));
+                                delete distanceLines[targetId];
+                            }
+                        }
+                    });
+                }
+            }
+        };
+        
+        function updateStatus(connected) {
+            const indicator = document.getElementById('status-indicator');
+            const statusText = document.getElementById('status-text');
+            
+            if (connected) {
+                indicator.className = 'status connected';
+                statusText.textContent = 'Connected';
+            } else {
+                indicator.className = 'status disconnected';
+                statusText.textContent = 'Disconnected';
+            }
+        }
+        
+        function updateStudentPosition(data) {
+            const targetId = data.target_id;
+            const lat = data.lat;
+            const lng = data.lng;
+            const color = data.target_color;
+            const name = data.target_name;
+            
+            // VALIDATION: Check if coordinates are valid numbers
+            if (typeof lat !== 'number' || typeof lng !== 'number' || 
+                isNaN(lat) || isNaN(lng) || 
+                lat === undefined || lng === undefined ||
+                lat === null || lng === null) {
+                console.warn(`[Map] Invalid coordinates for ${name}: lat=${lat}, lng=${lng}`);
+                return; // Skip this update
+            }
+            
+            // Additional validation: Check if coordinates are reasonable
+            if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+                console.warn(`[Map] Coordinates out of range for ${name}: lat=${lat}, lng=${lng}`);
+                return;
+            }
+            
+            // Update or create student marker (PIN STYLE)
+            if (studentMarkers[targetId]) {
+                studentMarkers[targetId].setLatLng([lat, lng]);
+                // Update icon color if coasting
+                const iconHtml = `
+                    <div style="position: relative;">
+                        <svg width="32" height="42" viewBox="0 0 32 42" style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));">
+                            <path d="M16 0C7.2 0 0 7.2 0 16c0 8.8 16 26 16 26s16-17.2 16-26c0-8.8-7.2-16-16-16z" 
+                                  fill="${data.coasting ? '#ff9800' : color}" 
+                                  stroke="#fff" 
+                                  stroke-width="2"/>
+                            <circle cx="16" cy="16" r="6" fill="#fff"/>
+                        </svg>
+                    </div>
+                `;
+                studentMarkers[targetId].setIcon(L.divIcon({
+                    html: iconHtml,
+                    className: 'student-pin-marker',
+                    iconSize: [32, 42],
+                    iconAnchor: [16, 42],
+                    popupAnchor: [0, -42]
+                }));
+            } else {
+                // Create pin-style marker
+                const iconHtml = `
+                    <div style="position: relative;">
+                        <svg width="32" height="42" viewBox="0 0 32 42" style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));">
+                            <path d="M16 0C7.2 0 0 7.2 0 16c0 8.8 16 26 16 26s16-17.2 16-26c0-8.8-7.2-16-16-16z" 
+                                  fill="${color}" 
+                                  stroke="#fff" 
+                                  stroke-width="2"/>
+                            <circle cx="16" cy="16" r="6" fill="#fff"/>
+                        </svg>
+                    </div>
+                `;
+                
+                studentMarkers[targetId] = L.marker([lat, lng], {
+                    icon: L.divIcon({
+                        html: iconHtml,
+                        className: 'student-pin-marker',
+                        iconSize: [32, 42],
+                        iconAnchor: [16, 42],
+                        popupAnchor: [0, -42]
+                    })
+                }).addTo(map);
+                
+                // Add click handler to student marker
+                studentMarkers[targetId].on('click', function() {
+                    console.log('🎯 Student marker clicked:', name, targetId);
+                    if (window.parent && window.parent !== window) {
+                        window.parent.postMessage({
+                            type: 'student-marker-clicked',
+                            studentId: targetId,
+                            studentName: name,
+                            lat: lat,
+                            lng: lng
+                        }, '*');
+                    }
+                });
+                
+                studentMarkers[targetId].bindPopup(`<b>${name}</b>`);
+                
+                // Center map on first student
+                if (Object.keys(studentMarkers).length === 1) {
+                    map.setView([lat, lng], 19);
+                }
+            }
+            
+            // Update accuracy circle
+            if (accuracyCircles[targetId]) {
+                accuracyCircles[targetId].setLatLng([lat, lng]);
+                accuracyCircles[targetId].setRadius(data.accuracy_m);
+            } else {
+                accuracyCircles[targetId] = L.circle([lat, lng], {
+                    radius: data.accuracy_m,
+                    color: color,
+                    fillColor: color,
+                    fillOpacity: 0.1,
+                    weight: 1,
+                    opacity: 0.3
+                }).addTo(map);
+            }
+            
+            // Clear old distance lines for this student
+            if (distanceLines[targetId]) {
+                distanceLines[targetId].forEach(item => map.removeLayer(item));
+            }
+            distanceLines[targetId] = [];
+            
+            // Draw new distance lines and anchor markers
+            if (data.anchors && Array.isArray(data.anchors)) {
+                console.log(`[Map] 🎯 Student ${name} has ${data.anchors.length} anchors:`, data.anchors);
+                data.anchors.forEach(anchor => {
+                    const anchorId = anchor.id;
+                    const anchorLat = anchor.lat;
+                    const anchorLng = anchor.lng;
+                    const distance = anchor.distance;
+                    
+                    // Validate anchor coordinates
+                    if (typeof anchorLat !== 'number' || typeof anchorLng !== 'number' ||
+                        isNaN(anchorLat) || isNaN(anchorLng)) {
+                        console.warn(`[Map] Invalid anchor coordinates: anchor=${anchorId}`);
+                        return;
+                    }
+                    
+                    // ✨ TRACK ACTIVE ANCHOR and create marker if needed
+                    const now = Date.now();
+                    const wasInactive = !activeAnchors[anchorId];
+                    activeAnchors[anchorId] = now; // Update last seen timestamp
+                    
+                    // Always ensure marker exists for this anchor (idempotent)
+                    if (!anchorMarkers[anchorId]) {
+                        console.log(`[Map] 🟢 Creating marker for Anchor ${anchorId} (first time seeing this anchor)`);
+                        createAnchorMarker(anchorId);
+                    }
+                    
+                    // Draw distance line
+                    const line = L.polyline([[lat, lng], [anchorLat, anchorLng]], {
+                        color: color,
+                        weight: 2,
+                        opacity: 0.5,
+                        dashArray: '5, 10'
+                    }).addTo(map);
+                    
+                    // Distance label
+                    const midLat = (lat + anchorLat) / 2;
+                    const midLng = (lng + anchorLng) / 2;
+                    
+                    const distanceLabel = L.marker([midLat, midLng], {
+                        icon: L.divIcon({
+                            className: 'distance-label',
+                            html: `${distance.toFixed(1)}m`,
+                            iconSize: null
+                        })
+                    }).addTo(map);
+                    
+                    distanceLines[targetId].push(line);
+                    distanceLines[targetId].push(distanceLabel);
+                });
+            }
+        }
+        
+        function updateInfoBox(students) {
+            const content = document.getElementById('info-content');
+            let html = '';
+            
+            students.forEach(student => {
+                // Determine proximity badge (3 zones now)
+                let proximityClass = 'proximity-out-of-range';
+                let proximityText = '✗ OUT OF RANGE';
+                
+                if (student.proximity_status === 'CLOSE') {
+                    proximityClass = 'proximity-close';
+                    proximityText = '✓ CLOSE (≤ 1m)';
+                } else if (student.proximity_status === 'WITHIN_RANGE') {
+                    proximityClass = 'proximity-within-range';
+                    proximityText = '⚠ WITHIN RANGE (1-3m)';
+                } else {
+                    proximityClass = 'proximity-out-of-range';
+                    proximityText = '✗ OUT OF RANGE (> 3m)';
+                }
+                
+                // Build per-anchor proximity status
+                let perAnchorHTML = '';
+                if (student.anchors && student.anchors.length > 0) {
+                    perAnchorHTML = '<div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #ddd;">';
+                    perAnchorHTML += '<div style="font-size: 11px; font-weight: 600; color: #666; margin-bottom: 4px;">Per-Anchor Status:</div>';
+                    
+                    student.anchors.forEach(anchor => {
+                        const zone = anchor.proximity_zone || 'UNKNOWN';
+                        const distance = anchor.distance.toFixed(1);
+                        
+                        let anchorBadgeClass = 'proximity-out-of-range';
+                        let anchorIcon = '✗';
+                        
+                        if (zone === 'CLOSE') {
+                            anchorBadgeClass = 'proximity-close';
+                            anchorIcon = '✓';
+                        } else if (zone === 'WITHIN_RANGE') {
+                            anchorBadgeClass = 'proximity-within-range';
+                            anchorIcon = '⚠';
+                        }
+                        
+                        perAnchorHTML += `
+                            <div class="info-row" style="margin-bottom: 2px;">
+                                <span class="info-label">Anchor ${anchor.id}:</span>
+                                <span class="info-value">
+                                    <span class="proximity-badge ${anchorBadgeClass}" style="padding: 2px 8px; font-size: 10px;">
+                                        ${anchorIcon} ${zone}
+                                    </span>
+                                    <span style="margin-left: 4px; color: #666;">(${distance}m)</span>
+                                </span>
+                            </div>
+                        `;
+                    });
+                    
+                    perAnchorHTML += '</div>';
+                }
+                
+                html += `
+                    <div class="student-section" style="border-left-color: ${student.target_color};">
+                        <div class="student-header">
+                            <span class="student-dot" style="background-color: ${student.target_color};"></span>
+                            ${student.target_name}
+                            <span class="proximity-badge ${proximityClass}">${proximityText}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Accuracy:</span>
+                            <span class="info-value">±${student.accuracy_m}m</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Anchors:</span>
+                            <span class="info-value">${student.anchors_used} active</span>
+                        </div>
+                        ${student.speed_mps > 0.05 ? `
+                        <div class="info-row">
+                            <span class="info-label">Speed:</span>
+                            <span class="info-value">${student.speed_mps.toFixed(2)} m/s</span>
+                        </div>
+                        ` : ''}
+                        ${student.coasting ? `
+                        <div class="info-row">
+                            <span class="info-label" style="color: #ff9800;">Status:</span>
+                            <span class="info-value" style="color: #ff9800;">Coasting</span>
+                        </div>
+                        ` : ''}
+                        ${perAnchorHTML}
+                    </div>
+                `;
+            });
+            
+            content.innerHTML = html;
+        }
+        
+        function updateLegend(students) {
+            const content = document.getElementById('legend-content');
+            let html = '';
+            
+            students.forEach(student => {
+                html += `
+                    <div class="legend-item">
+                        <span class="student-dot" style="background-color: ${student.target_color};"></span>
+                        <span>${student.target_name}</span>
+                    </div>
+                `;
+            });
+            
+            content.innerHTML = html;
+        }
+        
+        // Listen for position updates from parent window (for embedded iframe)
+        window.addEventListener('message', (event) => {
+            if (event.data && event.data.type === 'update-positions') {
+                // FILTER students based on URL parameter
+                let filteredStudents = event.data.students;
+                if (filterStudent) {
+                    filteredStudents = event.data.students.filter(s => s.target_name === filterStudent);
+                    console.log(`[postMessage] Filtered to ${filteredStudents.length} student(s) matching "${filterStudent}"`);
+                }
+                
+                filteredStudents.forEach(studentPosition => {
+                    updateStudentPosition(studentPosition);
+                });
+                updateInfoBox(filteredStudents);
+                updateLegend(filteredStudents);
+                
+                // REMOVE markers for students not in the filtered list
+                if (filterStudent) {
+                    const filteredIds = new Set(filteredStudents.map(s => s.target_id));
+                    
+                    // Remove student markers not in filtered list
+                    Object.keys(studentMarkers).forEach(targetId => {
+                        if (!filteredIds.has(parseInt(targetId))) {
+                            if (studentMarkers[targetId]) {
+                                map.removeLayer(studentMarkers[targetId]);
+                                delete studentMarkers[targetId];
+                            }
+                            if (accuracyCircles[targetId]) {
+                                map.removeLayer(accuracyCircles[targetId]);
+                                delete accuracyCircles[targetId];
+                            }
+                            if (distanceLines[targetId]) {
+                                distanceLines[targetId].forEach(item => map.removeLayer(item));
+                                delete distanceLines[targetId];
+                            }
+                        }
+                    });
+                }
+            }
+        });
+    </script>
+</body>
+</html>

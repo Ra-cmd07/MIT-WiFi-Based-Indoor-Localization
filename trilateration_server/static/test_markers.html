@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Map Markers</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; padding: 0; }
+        #map { height: 100vh; width: 100vw; }
+        #console { 
+            position: absolute; 
+            top: 10px; 
+            right: 10px; 
+            background: white; 
+            padding: 10px; 
+            z-index: 1000;
+            max-width: 400px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            border: 2px solid #333;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div id="console">
+        <strong>Debug Console:</strong><br>
+        <div id="log"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const logDiv = document.getElementById('log');
+        function log(msg) {
+            console.log(msg);
+            logDiv.innerHTML += msg + '<br>';
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        log('🚀 Initializing map...');
+        
+        // Anchor positions from trilateration_server_MULTI.py
+        const ANCHOR_POSITIONS = {
+            1: [8.47325810442503, 124.64987213026977],   // Classroom
+            2: [8.473279327880148, 124.65011352907634],  // Cafeteria
+            3: [8.480252540411938, 124.66346086443748],  // Library
+        };
+        
+        const ANCHOR_CONFIGS = {
+            1: { name: 'Classroom', color: '#4caf50' },
+            2: { name: 'Cafeteria', color: '#4caf50' },
+            3: { name: 'Library', color: '#4caf50' }
+        };
+        
+        // Initialize map centered on Library (Anchor 3)
+        const map = L.map('map').setView(ANCHOR_POSITIONS[3], 19);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 22,
+            attribution: '© OpenStreetMap'
+        }).addTo(map);
+        
+        log('✅ Map initialized at ' + ANCHOR_POSITIONS[3]);
+        
+        // Add anchor markers with dartboard circles
+        Object.keys(ANCHOR_POSITIONS).forEach(anchorId => {
+            const [lat, lng] = ANCHOR_POSITIONS[anchorId];
+            const config = ANCHOR_CONFIGS[anchorId];
+            
+            log(`📍 Creating marker for ${config.name} (Anchor ${anchorId}) at [${lat.toFixed(6)}, ${lng.toFixed(6)}]`);
+            
+            // Outer circle - 5m
+            L.circle([lat, lng], {
+                radius: 5,
+                fillColor: config.color,
+                color: config.color,
+                fillOpacity: 0.05,
+                weight: 2,
+                opacity: 0.3
+            }).addTo(map).bindPopup(`${config.name} - Outer (5m)`);
+            
+            // Middle circle - 3m
+            L.circle([lat, lng], {
+                radius: 3,
+                fillColor: config.color,
+                color: config.color,
+                fillOpacity: 0.1,
+                weight: 2,
+                opacity: 0.5
+            }).addTo(map).bindPopup(`${config.name} - Middle (3m)`);
+            
+            // Inner circle - 1m
+            L.circle([lat, lng], {
+                radius: 1,
+                fillColor: config.color,
+                color: config.color,
+                fillOpacity: 0.2,
+                weight: 2,
+                opacity: 0.7
+            }).addTo(map).bindPopup(`${config.name} - Inner (1m)`);
+            
+            // Center marker
+            L.circleMarker([lat, lng], {
+                radius: 8,
+                fillColor: config.color,
+                color: '#fff',
+                weight: 3,
+                opacity: 1,
+                fillOpacity: 1
+            }).addTo(map)
+              .bindTooltip(config.name, { permanent: true, direction: 'top', offset: [0, -12] })
+              .bindPopup(`<b>${config.name}</b><br>Anchor ${anchorId}<br>Lat: ${lat.toFixed(6)}<br>Lng: ${lng.toFixed(6)}`);
+            
+            log(`✅ ${config.name} marker created successfully`);
+        });
+        
+        log('🎯 All markers created! You should see 3 green dartboard circles.');
+        log('🔍 Zoom level: ' + map.getZoom());
+        log('📍 Map center: [' + map.getCenter().lat.toFixed(6) + ', ' + map.getCenter().lng.toFixed(6) + ']');
+    </script>
+</body>
+</html>

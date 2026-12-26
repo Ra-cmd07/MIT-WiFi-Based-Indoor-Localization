@@ -1,0 +1,73 @@
+# Node.js (Backend & Frontend)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+.env
+.env.local
+.env.production
+dist/
+build/
+
+# Python (Trilateration Server)
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Database
+*.sql
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+logs/
+*.log.*
+
+# OS Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# SSL Certificates (if any)
+*.pem
+*.key
+*.crt
+certs/
+certs_disabled/
+
+# Uploads
+uploads/
+upload/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# ESP32 Build files (Arduino)
+*.bin
+*.elf
+*.hex
+
+# Git
+.git/
+*.orig

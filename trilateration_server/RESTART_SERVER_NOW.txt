@@ -1,0 +1,59 @@
+================================================================================
+✅ CORS FIX APPLIED - RESTART PYTHON SERVER NOW
+================================================================================
+
+WHAT I FIXED:
+-------------
+Added CORS (Cross-Origin Resource Sharing) to allow WebSocket connections
+from your React frontend.
+
+WHAT TO DO:
+-----------
+
+STEP 1: Stop Python Server
+---------------------------
+1. Go to PowerShell terminal running Python
+2. Press Ctrl+C
+
+STEP 2: Restart Python Server
+------------------------------
+cd c:\Users\Windows 11\Downloads\Capstone7\trilateration_server
+python wifi_trilateration_server_http.py
+
+STEP 3: Verify WebSocket Works
+-------------------------------
+1. Open: c:\Users\Windows 11\Downloads\Capstone7\TEST_CONNECTION.html
+2. Should show:
+   ✅ WebSocket CONNECTED!
+   📍 Got 1 student position(s)
+   👤 Alonzo, Bernie A at (8.485095, 124.656385)
+
+STEP 4: Check Admin Portal
+---------------------------
+1. Go to: http://192.168.137.1:3000/admin
+2. Click Campus Map
+3. Should show Bernie's position with "🟢 Connected" status
+
+================================================================================
+WHAT CHANGED:
+================================================================================
+
+Added to wifi_trilateration_server_http.py:
+- from flask_cors import CORS
+- CORS(app, resources={r"/*": {"origins": "*"}})
+
+This allows the browser to connect to WebSocket from any origin.
+
+================================================================================
+IF IT STILL DOESN'T WORK:
+================================================================================
+
+Check Python terminal for:
+  [WS] Client connected from 192.168.137.X
+
+If you DON'T see this message, there's still a WebSocket issue.
+If you DO see it, but no position data, check ESP32 anchors are sending data.
+
+================================================================================
+RESTART PYTHON SERVER NOW!
+================================================================================

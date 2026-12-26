@@ -1,0 +1,271 @@
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <esp_wifi.h>
+#include <math.h>
+
+// =====================================================
+// Laptop Hotspot Credentials
+// =====================================================
+const char* WIFI_SSID = "JAYR";
+const char* WIFI_PASSWORD = "12355555";
+
+// =====================================================
+// Wi-Fi TRILATERATION SERVER ENDPOINT
+// =====================================================
+const char* SERVER_URL = "http://192.168.137.1:8081/upload";
+
+// =====================================================
+// TARGET DEVICE (Student being tracked) - BERNIE'S PHONE
+// MAC: 42:77:0e:94:20:dd
+// =====================================================
+const uint8_t TARGET_MAC[6] = {0x42, 0x77, 0x0e, 0x94, 0x20, 0xdd};
+const String TARGET_MAC_STRING = "42:77:0e:94:20:dd";
+
+// =====================================================
+// ANCHOR CONFIGURATION - THIS IS ANCHOR 2
+// =====================================================
+const int ANCHOR_ID = 2;
+const int TARGET_ID = 1;  // 1=Bernie
+
+// =====================================================
+// DISTANCE CALCULATION CONSTANTS FOR Wi-Fi
+// =====================================================
+#define RSSI_1M -42   // Typical Wi-Fi RSSI at 1 meter away
+#define PATH_LOSS 2.3 // Environmental path loss factor
+
+// =====================================================
+// Tracking variables
+// =====================================================
+int lastRssi = -100;
+unsigned long lastPacketTime = 0;
+unsigned long lastUploadTime = 0;
+const unsigned long UPLOAD_INTERVAL = 1500; // Upload every 1.5 seconds
+const unsigned long PACKET_TIMEOUT = 5000;   // Consider device gone after 5 seconds
+
+// =====================================================
+// Calculate distance from RSSI
+// =====================================================
+float calculateDistance(int rssi) {
+  if (rssi == 0 || rssi == -100) return 0.0;
+  return pow(10.0, ((float)RSSI_1M - rssi) / (10.0 * PATH_LOSS));
+}
+
+// =====================================================
+// Determine proximity zone based on distance
+// =====================================================
+String getProximityZone(float distance) {
+  if (distance <= 3.0) {
+    return "CLOSE";
+  } else if (distance <= 10.0) {
+    return "WITHIN_RANGE";
+  } else {
+    return "OUT_OF_RANGE";
+  }
+}
+
+// =====================================================
+// MAC address comparison helper
+// =====================================================
+bool macMatches(const uint8_t* mac1, const uint8_t* mac2) {
+  for (int i = 0; i < 6; i++) {
+    if (mac1[i] != mac2[i]) return false;
+  }
+  return true;
+}
+
+// =====================================================
+// MAC address to string helper
+// =====================================================
+String macToString(const uint8_t* mac) {
+  char buf[18];
+  sprintf(buf, "%02x:%02x:%02x:%02x:%02x:%02x",
+          mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  return String(buf);
+}
+
+// =====================================================
+// Wi-Fi Packet Sniffer Callback
+// This captures ALL Wi-Fi packets in the air
+// =====================================================
+void wifiSnifferCallback(void* buf, wifi_promiscuous_pkt_type_t type) {
+  // We only care about management and data frames
+  if (type != WIFI_PKT_MGMT && type != WIFI_PKT_DATA) return;
+
+  wifi_promiscuous_pkt_t* pkt = (wifi_promiscuous_pkt_t*)buf;
+  wifi_pkt_rx_ctrl_t ctrl = pkt->rx_ctrl;
+  
+  // Extract MAC addresses from the packet
+  // Frame structure: [Frame Control(2)] [Duration(2)] [Addr1(6)] [Addr2(6)] [Addr3(6)] ...
+  uint8_t* payload = pkt->payload;
+  uint8_t* addr1 = &payload[4];   // Destination address
+  uint8_t* addr2 = &payload[10];  // Source address
+  uint8_t* addr3 = &payload[16];  // BSSID (AP address)
+
+  // Check if Bernie's phone is the SOURCE (phone is transmitting)
+  // This is the most reliable way to detect a phone
+  if (macMatches(addr2, TARGET_MAC)) {
+    lastRssi = ctrl.rssi;
+    lastPacketTime = millis();
+    
+    // Debug output (comment out after testing to reduce serial spam)
+    Serial.print("📱 DETECTED Bernie's phone! RSSI: ");
+    Serial.print(lastRssi);
+    Serial.print(" dBm | Type: ");
+    Serial.print(type == WIFI_PKT_MGMT ? "MGMT" : "DATA");
+    Serial.print(" | Src: ");
+    Serial.println(macToString(addr2));
+  }
+  
+  // Also check if phone is the DESTINATION (phone is receiving)
+  else if (macMatches(addr1, TARGET_MAC)) {
+    lastRssi = ctrl.rssi;
+    lastPacketTime = millis();
+    
+    // Debug output
+    Serial.print("📱 DETECTED Bernie's phone (RX)! RSSI: ");
+    Serial.print(lastRssi);
+    Serial.print(" dBm | Dst: ");
+    Serial.println(macToString(addr1));
+  }
+}
+
+// =====================================================
+// Send data to Wi-Fi trilateration server
+// =====================================================
+void sendToServer(int targetId, int anchorId, String mac, int rssi, float distance1) {
+  // Temporarily disable promiscuous mode to send HTTP
+  esp_wifi_set_promiscuous(false);
+  
+  // Reconnect to hotspot if needed
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("Reconnecting to hotspot...");
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    int attempts = 0;
+    while (WiFi.status() != WL_CONNECTED && attempts < 20) {
+      delay(500);
+      attempts++;
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+      Serial.println("❌ Failed to reconnect. Skipping upload.");
+      // Re-enable promiscuous mode
+      esp_wifi_set_promiscuous(true);
+      return;
+    }
+  }
+
+  HTTPClient http;
+  http.begin(SERVER_URL);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(5000);
+  http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+
+  // Build payload matching trilateration server format
+  String postData = "";
+  postData += "target_id=" + String(targetId);
+  postData += "&anchor_id=" + String(anchorId);
+  postData += "&distance=" + String(distance1, 2);
+  postData += "&rssi=" + String(rssi);
+  postData += "&proximity_zone=" + getProximityZone(distance1);
+
+  Serial.println("\n📡 Uploading to Server...");
+  Serial.println(postData);
+
+  int httpResponseCode = http.POST(postData);
+  Serial.print("HTTP Response: ");
+  Serial.println(httpResponseCode);
+
+  if (httpResponseCode > 0) {
+    String response = http.getString();
+    Serial.println("✅ " + response);
+  } else {
+    Serial.print("❌ HTTP Error: ");
+    Serial.println(httpResponseCode);
+  }
+  http.end();
+  
+  // Re-enable promiscuous mode for packet sniffing
+  esp_wifi_set_promiscuous(true);
+}
+
+// =====================================================
+// SETUP
+// =====================================================
+void setup() {
+  Serial.begin(115200);
+  delay(2000);
+  
+  Serial.println("\n==============================================");
+  Serial.println("   Wi-Fi Phone Tracker - Anchor " + String(ANCHOR_ID));
+  Serial.println("   (Promiscuous Mode Packet Sniffer)");
+  Serial.println("==============================================");
+  
+  // Connect to laptop hotspot
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  
+  Serial.print("Connecting to hotspot...");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("\n✅ Connected!");
+  Serial.print("ESP32 IP: ");
+  Serial.println(WiFi.localIP());
+  Serial.print("Server: ");
+  Serial.println(SERVER_URL);
+  Serial.print("Anchor ID: ");
+  Serial.println(ANCHOR_ID);
+  Serial.print("Target ID: ");
+  Serial.println(TARGET_ID);
+  Serial.print("Target MAC: ");
+  Serial.println(TARGET_MAC_STRING);
+  Serial.println("==============================================");
+  
+  // Enable promiscuous mode to sniff packets
+  esp_wifi_set_promiscuous(true);
+  esp_wifi_set_promiscuous_rx_cb(&wifiSnifferCallback);
+  esp_wifi_set_channel(6, WIFI_SECOND_CHAN_NONE); // Channel 6 is common, adjust if needed
+  
+  Serial.println("📡 Promiscuous mode enabled. Listening for Bernie's phone...\n");
+  
+  lastPacketTime = millis();
+  lastUploadTime = millis();
+}
+
+// =====================================================
+// LOOP
+// =====================================================
+void loop() {
+  unsigned long now = millis();
+  
+  // Check if we've received packets recently
+  if (now - lastPacketTime > PACKET_TIMEOUT) {
+    // No packets detected for 5 seconds
+    if (now - lastUploadTime >= UPLOAD_INTERVAL) {
+      Serial.println("⚠️  No packets from Bernie's phone (OUT_OF_RANGE)");
+      
+      // Send OUT_OF_RANGE signal to server
+      sendToServer(TARGET_ID, ANCHOR_ID, TARGET_MAC_STRING, -100, 0.0);
+      lastUploadTime = now;
+    }
+  } else {
+    // We have recent packet data, upload periodically
+    if (now - lastUploadTime >= UPLOAD_INTERVAL) {
+      float distance = calculateDistance(lastRssi);
+      String zone = getProximityZone(distance);
+      
+      Serial.println("\n🎯 Wi-Fi Anchor " + String(ANCHOR_ID) + " Tracking:");
+      Serial.print("RSSI: ");
+      Serial.print(lastRssi);
+      Serial.print(" dBm | Distance: ");
+      Serial.print(distance);
+      Serial.print(" m | Zone: ");
+      Serial.println(zone);
+      
+      sendToServer(TARGET_ID, ANCHOR_ID, TARGET_MAC_STRING, lastRssi, distance);
+      lastUploadTime = now;
+    }
+  }
+  
+  delay(100); // Small delay to prevent tight loop
+}
